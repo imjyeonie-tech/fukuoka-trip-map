@@ -1,0 +1,1575 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="후쿠오카 동선" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>후쿠오카 2박 3일 (12/26~28) 실시간 동선 지도</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      background: #e2e8f0;
+      z-index: 1;
+    }
+
+    .route-pin-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      cursor: pointer;
+    }
+    .route-pin {
+      width: 30px;
+      height: 30px;
+      border-radius: 9999px;
+      color: #ffffff;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+    .route-pin-wrap:hover .route-pin {
+      transform: scale(1.14);
+    }
+    .route-pin.is-selected {
+      transform: scale(1.22);
+      border-width: 3px;
+      box-shadow: 0 0 0 4px rgba(15, 23, 42, 0.18), 0 6px 18px rgba(15, 23, 42, 0.35);
+    }
+    .route-pin.is-next {
+      width: 34px;
+      height: 34px;
+      font-size: 14px;
+      border-width: 3px;
+    }
+    .route-pin.is-visited {
+      background: #64748b !important;
+      border-color: #f1f5f9;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2);
+      opacity: 0.85;
+      width: 24px;
+      height: 24px;
+      font-size: 11px;
+    }
+    .next-pulse-ring {
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      animation: pinPulse 1.8s ease-out infinite;
+      pointer-events: none;
+    }
+    @keyframes pinPulse {
+      0% { transform: scale(1); opacity: 0.65; }
+      100% { transform: scale(2.1); opacity: 0; }
+    }
+
+    .gps-dot-wrap {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .gps-dot-pulse {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: rgba(37, 99, 235, 0.38);
+      animation: gpsPulse 1.7s ease-out infinite;
+    }
+    .gps-dot {
+      position: relative;
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: #2563eb;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.6);
+    }
+    @keyframes gpsPulse {
+      0% { transform: scale(0.9); opacity: 0.9; }
+      100% { transform: scale(2.4); opacity: 0; }
+    }
+
+    .route-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      pointer-events: none;
+    }
+
+    .leaflet-popup-content-wrapper {
+      border-radius: 14px;
+      padding: 0;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+      border: 1px solid #e2e8f0;
+    }
+    .leaflet-popup-content {
+      margin: 12px 14px;
+      min-width: 215px;
+      font-family: inherit;
+    }
+    .leaflet-control-zoom {
+      border: none !important;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12) !important;
+      border-radius: 12px !important;
+      overflow: hidden;
+    }
+    .leaflet-control-zoom a {
+      width: 34px !important;
+      height: 34px !important;
+      line-height: 34px !important;
+      font-size: 17px !important;
+      color: #1e293b !important;
+      border-bottom: 1px solid #e2e8f0 !important;
+    }
+
+    .stops-scroll::-webkit-scrollbar { width: 5px; }
+    .stops-scroll::-webkit-scrollbar-track { background: transparent; }
+    .stops-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    #toast {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    /* Safari (iPhone) adjustments */
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    body { overscroll-behavior: none; }
+    @supports not (height: 100dvh) { body { height: 100vh !important; } }
+    button, a { touch-action: manipulation; }
+    .safe-top { padding-top: env(safe-area-inset-top); }
+    .safe-bottom { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)); }
+    #stopsList { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+
+    /* Floor-by-floor route & coupon */
+    .route-box {
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      font-size: 11px;
+      line-height: 1.5;
+      color: #334155;
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .leaflet-popup-content .route-box { max-width: 250px; }
+    .coupon-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 34px;
+      padding: 0 11px;
+      border-radius: 8px;
+      background: #e11d48;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+      box-shadow: 0 2px 6px rgba(225, 29, 72, 0.25);
+    }
+    .leaflet-popup-content { min-width: 230px; }
+    .leaflet-popup-content { max-width: 280px; }
+
+    /* Taxi card modal (driver-facing, high contrast) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      padding-top: calc(14px + env(safe-area-inset-top));
+      padding-bottom: calc(14px + env(safe-area-inset-bottom));
+    }
+    .modal-backdrop.open { display: flex; }
+    #taxiModal { z-index: 2100; }
+    .taxi-sheet {
+      width: 100%;
+      max-width: 520px;
+      max-height: 100%;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      background: #ffffff;
+      color: #0f172a;
+      border: 3px solid #0f172a;
+      border-radius: 22px;
+      padding: 14px 16px 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      text-align: center;
+    }
+    .taxi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .taxi-kicker { font-size: 12px; font-weight: 800; color: #334155; text-align: left; line-height: 1.35; }
+    .taxi-close {
+      width: 44px;
+      height: 44px;
+      flex: 0 0 auto;
+      border-radius: 9999px;
+      border: 1px solid #cbd5e1;
+      background: #f1f5f9;
+      color: #0f172a;
+      font-size: 20px;
+      font-weight: 800;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .taxi-please { font-size: clamp(26px, 8.2vw, 36px); font-weight: 900; line-height: 1.25; margin: 6px 0 0; word-break: keep-all; }
+    .taxi-please-sub { font-size: 14px; font-weight: 700; color: #475569; margin: 4px 0 0; }
+    .taxi-jp { font-size: clamp(28px, 9.2vw, 42px); font-weight: 900; line-height: 1.3; margin: 16px 0 4px; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+    .taxi-addr { font-size: clamp(17px, 5.2vw, 22px); font-weight: 800; line-height: 1.45; margin: 0; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+    .taxi-hint { display: none; margin: 8px 0 0; font-size: 12px; font-weight: 700; color: #b91c1c; }
+    .taxi-hint.show { display: block; }
+    .taxi-ko { font-size: 14px; font-weight: 700; color: #334155; margin: 14px 0 0; }
+    .taxi-pron { font-size: 13px; color: #64748b; margin: 4px 0 0; }
+    .taxi-actions { display: flex; gap: 8px; margin-top: 14px; }
+    .taxi-actions button, .taxi-actions a {
+      flex: 1;
+      min-height: 48px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 10px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 800;
+      text-decoration: none;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .taxi-copy { background: #0f172a; color: #ffffff; border: 1px solid #0f172a; }
+    .taxi-map { background: #ffffff; color: #0f172a; border: 1px solid #94a3b8; }
+
+    /* Travel info modal */
+    .info-sheet {
+      width: 100%;
+      max-width: 520px;
+      max-height: 100%;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 20px;
+      padding: 16px 16px 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+    .info-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .info-head h2 { margin: 0; font-size: 17px; font-weight: 800; }
+    .info-close {
+      width: 44px;
+      height: 44px;
+      border-radius: 9999px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 18px;
+      font-weight: 800;
+    }
+    .info-card { border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 13px; margin-top: 10px; background: #f8fafc; }
+    .info-card h3 { margin: 0 0 8px; font-size: 14px; font-weight: 800; color: #0f172a; }
+    .info-kv { display: grid; grid-template-columns: 78px 1fr; gap: 5px 8px; font-size: 12.5px; line-height: 1.5; }
+    .info-kv .k { color: #64748b; font-weight: 700; }
+    .info-kv .v { color: #0f172a; font-weight: 600; overflow-wrap: anywhere; }
+    .info-btn-row { display: flex; gap: 8px; margin-top: 10px; }
+    .info-btn-row button, .info-btn-row a {
+      flex: 1;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 8px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 800;
+      text-decoration: none;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .info-btn-dark { background: #0f172a; color: #ffffff; border: 1px solid #0f172a; }
+    .info-btn-line { background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; }
+    .info-note { margin: 8px 0 0; padding-left: 16px; font-size: 12.5px; line-height: 1.55; color: #0f172a; }
+    .info-note li { margin-bottom: 4px; }
+    .info-note .warn { color: #b91c1c; font-weight: 700; }
+    .info-card button, .info-card a { touch-action: manipulation; }
+  </style>
+</head>
+<body class="h-[100dvh] flex flex-col overflow-hidden bg-slate-50">
+
+  <!-- Top Header + Day Tabs -->
+  <header class="shrink-0 bg-white border-b border-slate-200 z-20 shadow-sm safe-top">
+    <div class="px-3 sm:px-5 pt-2.5 pb-2 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div id="headerBadge" class="w-8 h-8 rounded-xl text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm" style="background:#e11d48;">
+          D1
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 id="headerTitle" class="text-sm sm:text-base font-bold text-slate-900 truncate">후쿠오카 1일차 · 하카타·나카스</h1>
+            <span id="headerDateBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border">
+              12/26 (토)
+            </span>
+          </div>
+          <p id="headerSub" class="text-[11px] text-slate-500 truncate"></p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="infoBtn" type="button" aria-label="여행 정보" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition active:scale-95 shadow-sm whitespace-nowrap">
+          <i data-lucide="info" class="w-3.5 h-3.5"></i>
+          <span>여행 정보</span>
+        </button>
+        <button id="gpsToggleBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition active:scale-95 bg-blue-600 text-white border-blue-600 hover:bg-blue-700 shadow-sm">
+          <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
+          <span id="gpsBtnLabel">내 위치</span>
+        </button>
+        <button id="resetBtn" type="button" title="현재 일차 방문 체크 초기화" class="inline-flex items-center justify-center w-8 h-8 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition active:scale-95">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Day Selector Tabs -->
+    <div id="dayTabs" class="px-3 sm:px-5 pb-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex flex-col-reverse md:flex-row min-h-0 overflow-hidden relative">
+
+    <!-- Left / Bottom Stop Panel -->
+    <aside class="w-full md:w-[375px] lg:w-[405px] h-[44%] md:h-full bg-white border-t md:border-t-0 md:border-r border-slate-200 flex flex-col shrink-0 z-10 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] md:shadow-none">
+
+      <!-- Next Stop Banner -->
+      <div id="nextStopBanner" class="px-3.5 py-2.5 border-b flex items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span id="nextBadge" class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded text-white">다음 목적지</span>
+            <span id="liveDistanceBadge" class="text-[11px] font-semibold">GPS 켜면 실시간 거리 표시</span>
+          </div>
+          <p id="nextStopTitle" class="text-xs sm:text-sm font-bold text-slate-900 truncate mt-1">-</p>
+        </div>
+        <button id="focusNextBtn" type="button" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border text-[11px] font-bold hover:opacity-90 transition active:scale-95">
+          이동
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <!-- Progress Bar -->
+      <div class="h-1 bg-slate-100 w-full shrink-0">
+        <div id="progressBar" class="h-full transition-all duration-300" style="width: 0%; background:#e11d48;"></div>
+      </div>
+
+      <!-- Ordered Stop List -->
+      <div id="stopsList" class="flex-1 overflow-y-auto stops-scroll p-2.5 space-y-1.5 bg-slate-50/60"></div>
+
+      <!-- Footer Summary + Google Maps Multi-Stop Route Button -->
+      <div class="shrink-0 px-3.5 py-2 bg-white border-t border-slate-200 flex items-center justify-between gap-2 text-[11px] text-slate-500 safe-bottom">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="footerDistLabel" class="truncate">총 <strong id="totalDistText" class="text-slate-800">-</strong></span>
+          <span class="hidden sm:inline-flex items-center gap-1 shrink-0">
+            <span id="legendActiveDot" class="inline-block w-2 h-2 rounded-full"></span>남은
+            <span class="inline-block w-2 h-2 rounded-full bg-slate-400 ml-1"></span>완료
+          </span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="hotelBtn" type="button" class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 min-h-[36px] rounded-lg text-[11px] font-bold text-slate-800 bg-white border border-slate-300 shadow-sm hover:bg-slate-50 transition active:scale-95">
+            🏨 숙소
+          </button>
+          <a id="multiStopBtn" href="#" target="_blank" rel="noopener noreferrer" class="shrink-0 inline-flex items-center justify-center px-2.5 py-1.5 min-h-[36px] rounded-lg text-[11px] font-bold text-white shadow-sm hover:opacity-90 transition" style="background:#e11d48;">
+            구글맵 전체 경로 ↗
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Map Container -->
+    <main class="relative flex-1 min-h-[260px] h-[56%] md:h-full">
+      <div id="map" style="height: 100%; min-height: 260px;"></div>
+
+      <!-- Floating Top-Left Area Quick Zoom Chips -->
+      <div id="zoomChips" class="absolute top-3 left-3 z-[400] flex flex-wrap gap-1.5 max-w-[calc(100%-64px)]"></div>
+
+      <!-- Floating Bottom-Right Map Controls -->
+      <div class="absolute bottom-4 right-3 z-[400] flex flex-col gap-2">
+        <button id="layerToggleBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/95 backdrop-blur border border-slate-200 shadow-lg text-xs font-semibold text-slate-700 hover:bg-white transition active:scale-95">
+          <i data-lucide="layers" class="w-3.5 h-3.5 text-slate-700"></i>
+          <span id="layerLabel">상세 도로</span>
+        </button>
+        <button id="recenterGpsBtn" type="button" class="hidden inline-flex items-center justify-center w-10 h-10 ml-auto rounded-xl bg-blue-600 text-white border border-blue-500 shadow-lg hover:bg-blue-700 transition active:scale-95" title="내 위치로 이동">
+          <i data-lucide="crosshair" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- GPS Status Pill -->
+      <div id="gpsStatusPill" class="hidden absolute bottom-4 left-3 z-[400] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/85 backdrop-blur text-white text-[11px] font-medium shadow-lg">
+        <span class="w-2 h-2 rounded-full bg-blue-400 animate-pulse"></span>
+        <span id="gpsStatusText">실시간 위치 추적 중</span>
+      </div>
+
+      <!-- Toast -->
+      <div id="toast" class="pointer-events-none opacity-0 translate-y-2 absolute top-14 left-1/2 -translate-x-1/2 z-[500] px-3.5 py-2 rounded-xl bg-slate-900/92 text-white text-xs font-medium shadow-xl whitespace-nowrap max-w-[90vw] truncate"></div>
+    </main>
+  </div>
+
+  <!-- 🚕 Taxi Card Modal (show to Japanese taxi driver) -->
+  <div id="taxiModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="taxiJp">
+    <div class="taxi-sheet">
+      <div class="taxi-top">
+        <span class="taxi-kicker">🚕 運転手さんへ<br>택시 기사님께 보여주세요</span>
+        <button id="taxiClose" type="button" class="taxi-close" aria-label="닫기">✕</button>
+      </div>
+      <p class="taxi-please">ここまでお願いします。</p>
+      <p class="taxi-please-sub">여기까지 부탁드립니다</p>
+      <div id="taxiJp" class="taxi-jp"></div>
+      <p id="taxiAddr" class="taxi-addr"></p>
+      <p id="taxiHint" class="taxi-hint">주소를 길게 눌러 복사할 수 있어요</p>
+      <p id="taxiKo" class="taxi-ko"></p>
+      <p id="taxiPron" class="taxi-pron"></p>
+      <div class="taxi-actions">
+        <button id="taxiCopy" type="button" class="taxi-copy">일본어 주소 복사</button>
+        <a id="taxiMap" class="taxi-map" href="#" target="_blank" rel="noopener noreferrer">구글맵 열기 ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ℹ️ Travel Info Modal -->
+  <div id="infoModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="infoTitle">
+    <div class="info-sheet">
+      <div class="info-head">
+        <h2 id="infoTitle">여행 정보</h2>
+        <button id="infoClose" type="button" class="info-close" aria-label="닫기">✕</button>
+      </div>
+
+      <div class="info-card">
+        <h3>✈️ 항공편</h3>
+        <div class="info-kv">
+          <div class="k">가는 편</div><div class="v">제주항공 7C1401 · 12/26(토) 06:30 인천 T1 → 07:55 후쿠오카</div>
+          <div class="k">오는 편</div><div class="v">제주항공 7C1408 · 12/28(월) 18:55 후쿠오카 → 20:30 인천 T1</div>
+          <div class="k">공항 이동</div><div class="v">12/28(월) 16:00~16:30 숙소 출발 → 18:55 출발</div>
+        </div>
+      </div>
+
+      <div class="info-card">
+        <h3>🏨 숙소</h3>
+        <div class="info-kv">
+          <div class="k">호텔</div><div class="v">니시테츠 호텔 크룸 하카타 기온 (쿠시다 신사 앞)</div>
+          <div class="k">주소</div><div class="v">〒812-0038 福岡県福岡市博多区祇園町6-30</div>
+          <div class="k">체크인</div><div class="v">12/26(토) 15:00 ~ 12/28(월) 11:00 · 대욕장 있음</div>
+        </div>
+        <div class="info-btn-row">
+          <button id="infoHotelTaxi" type="button" class="info-btn-dark">🚕 호텔 택시 카드</button>
+          <a id="infoHotelDir" class="info-btn-line" href="#" target="_blank" rel="noopener noreferrer">🏨 숙소 길찾기 ↗</a>
+        </div>
+      </div>
+
+      <div class="info-card">
+        <h3>📝 예약 체크</h3>
+        <ul class="info-note">
+          <li><strong>1일차 저녁</strong> · 토쿠나가야 소혼텐 12/26(토) 18:30 2인 · 예약번호 <strong>MXLVEGJCJA</strong> (변경·취소 마감 12/25 18:30 JST · 노쇼 1인 4,000엔)</li>
+          <li><strong>2일차 저녁</strong> · 모츠나베 라쿠텐치 예약 <strong>취소 완료</strong> → 현지에서 자유 선택</li>
+          <li class="warn">확인 필요 · 焼肉酒場 六べこ 六本松店 12/26 20:00~22:00 2인 예약 메일(#4164)이 스팸함에 남아 있음 — 실제 예약 여부 확인·정리 필요</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DAYS = {
+      d1: {
+        id: 'd1',
+        badge: 'D1',
+        tabLabel: '1일차 · 하카타',
+        date: '12/26 (토)',
+        title: '후쿠오카 1일차 · 하카타·나카스',
+        subtitle: '제주항공 7C1401 (07:55 도착)',
+        color: '#e11d48',
+        softBg: '#fff1f2',
+        softBorder: '#fecdd3',
+        textDark: '#be123c',
+        zoomChips: [
+          { key: 'all', label: '전체 (1→8)', ids: null },
+          { key: 'hakata', label: '하카타역 (3·4·5)', ids: [3, 4, 5] },
+          { key: 'nakasu', label: '기온·나카스 (2·6·7·8)', ids: [2, 6, 7, 8] }
+        ],
+        stops: [
+          { id: 1, name: '후쿠오카 공항 도착 (7C1401)', lat: 33.5844, lng: 130.4442, area: '국제선 터미널', note: '07:55 도착 예정 (제주항공 7C1401) · 입국 수속 후 택시 약 15분으로 기온 호텔 이동' },
+          { id: 2, name: '니시테츠 호텔 크룸 하카타 기온', lat: 33.591356, lng: 130.412139, area: '기온 · 구시다신사마에', note: '짐 보관 · 체크인 15:00 · 대욕장 있음 · 하카타구 기온마치 6-30 (쿠시다 신사 앞)' },
+          { id: 3, name: '하카타역 앞 아침 (다이치노 우동 · 코메다커피)', lat: 33.590903, lng: 130.417946, area: '하카타역 앞', note: '다이치노 우동 10:00~15:30 / 17:00~21:00 (하카타역 지하) · 코메다커피 · 몰 오픈 10:00까지 시간 채우기' },
+          { id: 4, name: '아뮤플라자 하카타 (필수 몰 · 오쉬맨즈)', lat: 33.58981, lng: 130.420432, area: 'JR 하카타시티', note: '매일 10:00~20:00 · 하카타역 직결 쇼핑몰', route: '3F → 4F → 5F → 6F → 7F(오쉬맨즈)\n3F 빔즈·UA위민스·SHIPS·투모로랜드·르돔 / 4F 비샵·프릭스·MHL·URBAN RESEARCH / 5F CITEN / 6F UA 그린레이블·저널스탠다드 relume / 7F 오쉬맨즈(OSHMAN\'S)' },
+          { id: 5, name: '하카타 점심', lat: 33.5898, lng: 130.4207, area: '하카타역 일대', note: '하카타역 주변에서 짧게 (오후 캐널시티로 이동할 동선 고려)' },
+          { id: 6, name: '캐널시티 하카타 · 알펜 후쿠오카', lat: 33.588636, lng: 130.410893, area: '캐널시티', note: '영업 10:00~21:00 · 하카타역에서 도보 12~15분 · 15:00 호텔 체크인(도보 5분) 후 17:30까지 대욕장 휴식', route: 'B1F 가챠(반다이 남코 크로스 스토어) → 1~3F 알펜 후쿠오카 → 2~3F LAKOLE\n알펜 후쿠오카: 사우스빌 1~3F · 난가(NANGA) 전용 섹션 · LAKOLE 2F/3F(그릇·메이딘니뽄)' },
+          { id: 7, name: '토쿠나가야 소혼텐 (모츠나베)', lat: 33.5943, lng: 130.4138, area: '기온역 2번 출구', note: '토 11:30~24:00 · 모츠나베 전문점 · 18:30 예약 (예약번호 MXLVEGJCJA) · 호텔 도보 5분 · 노쇼 1인 4,000엔 주의', route: '예약 12/26(토) 18:30 · 2인 (예약번호 MXLVEGJCJA)\n변경·취소 마감 12/25 18:30(JST) · 노쇼·당일취소 1인 4,000엔' },
+          { id: 8, name: '나카스 산책 & 돈키호테 나카스점', lat: 33.5950, lng: 130.4066, area: '나카스카와바타', note: '돈키호테 나카스점 24시간 영업 · 헤어스프레이 등 쇼핑 메모 체크하고 호텔 복귀', coupon: { label: '🎟️ 돈키호테 할인 쿠폰 열기', url: 'https://japanportal.donki-global.com/coupon/cp001_ko.html' } }
+        ]
+      },
+      d2: {
+        id: 'd2',
+        badge: 'D2',
+        tabLabel: '2일차 · 텐진',
+        date: '12/27 (일)',
+        title: '후쿠오카 2일차 · 텐진·다이묘',
+        subtitle: '호텔 → 파르코 → 다이묘 → 솔라리아 → 저녁',
+        color: '#1e3a8a',
+        softBg: '#eff6ff',
+        softBorder: '#bfdbfe',
+        textDark: '#1e3a8a',
+        zoomChips: [
+          { key: 'all', label: '전체 (1→9)', ids: null },
+          { key: 'tenjin', label: '텐진 핵심 (1·4·5·6·8)', ids: [1, 4, 5, 6, 8] },
+          { key: 'daimyo', label: '다이묘·남쪽 (2·3·7)', ids: [2, 3, 7] }
+        ],
+        stops: [
+          { id: 1, name: '후쿠오카 PARCO (필수 몰)', lat: 33.590744, lng: 130.398665, area: '텐진역 직결', note: '텐진 메인 쇼핑몰 · 매일 10:00~20:30 · 2일차 시작', route: '[본관] 8F 치이카와랜드(10시 오픈런) → 7F 래그태그·탑오브더힐 → 2F(남)·1F(여) 저널스탠다드 → [신관] 4F 프릭스스토어 → 2~1F 빔즈(BEAMS)\n본관 8F 치이카와랜드 · 7F RAGTAG·Top of the Hill · 2F(남)·1F(여) JOURNAL STANDARD · 신관 4F FREAK\'S STORE · 신관 1~2F 빔즈(BEAMS F·Demi-Luxe·PLUS·BOY·Ray BEAMS)' },
+          { id: 2, name: '다이묘 · 하이타임즈 빈티지', lat: 33.586918, lng: 130.396403, area: '다이묘', note: 'HIGHTIMES VINTAGE 11:00~19:00 (수 휴무 · 일요일 영업) · 다이묘 1-15-7 · 카피탈·유니온3·래그태그·나나미카·빌리스·Small Change·세컨드스트리트' },
+          { id: 3, name: '텐진·다이묘 점심', lat: 33.5877, lng: 130.3970, area: '텐진·다이묘', note: '주변 맛집 점심 식사 (일요일 영업 확인)' },
+          { id: 4, name: '솔라리아 플라자 (필수 몰)', lat: 33.589085, lng: 130.398821, area: '텐진 2초메', note: '일요일 10:00~20:00 (월~금 11:00~20:00 · 12/28(월)은 11시 오픈)', route: '1F 투모로랜드 → 2F 뷰티앤유스 UA·STEVEN ALAN\n1F TOMORROWLAND · 2F BEAUTY&YOUTH UNITED ARROWS·STEVEN ALAN' },
+          { id: 5, name: 'Goldwin Fukuoka', lat: 33.590952, lng: 130.4008, area: '텐진 1초메', note: '영업 11:00~20:00 · 텐진 1-10-10 비즈니스센터 II 1F · 솔라리아에서 도보 3분' },
+          { id: 6, name: 'MARGARET HOWELL SHOP & CAFE 天神', lat: 33.585361, lng: 130.39833, area: '이마이즈미 1초메', note: '패션 매장 & 카페 휴식 · 이마이즈미 1-18-25 季離宮 A동 1F · 매일 10:00~19:00 (카페 10:30~) · 텐진에서 도보 5분' },
+          { id: 7, name: 'エルブレス 福岡天神店 (난가)', lat: 33.586948, lng: 130.401581, area: '와타나베도리', note: '아웃도어·캠핑 전문점 (渡辺通り4-9) · 매일 10:00~21:00 · 난가 오로라 다운 재킷 컬러·사이즈 확인' },
+          { id: 8, name: 'VIORO', lat: 33.589722, lng: 130.398333, area: '텐진 2초메', note: '10:00~20:00 · 텐진 2-10-3 · 솔라리아 플라자 도보 1분', route: 'B1F UA 남성·빔즈골프 → 1F UA 여성 → 3F 금자안경\nB1F UNITED ARROWS 남성·BEAMS GOLF · 1F UNITED ARROWS 여성 · 3F 금자안경·크롬하츠' },
+          { id: 9, name: '텐진·나카스 저녁', lat: 33.5920, lng: 130.4060, area: '텐진·나카스', note: '겐카이마루 스시·히사고 등 일요일 영업하는 찜 맛집 중 선택 · 저녁 식사 후 호텔 복귀' }
+        ]
+      },
+      d3: {
+        id: 'd3',
+        badge: 'D3',
+        tabLabel: '3일차 · 모모치',
+        date: '12/28 (월)',
+        title: '후쿠오카 3일차 · 모모치·이마이즈미',
+        subtitle: '체크아웃 → 마크이즈 모모치 → 이마이즈미 → 7C1408 (18:55)',
+        color: '#059669',
+        softBg: '#ecfdf5',
+        softBorder: '#a7f3d0',
+        textDark: '#047857',
+        zoomChips: [
+          { key: 'all', label: '전체 (1→6)', ids: null },
+          { key: 'momochi', label: '모모치 (2·3)', ids: [2, 3] },
+          { key: 'imaizumi', label: '이마이즈미·야쿠인 (4·5)', ids: [4, 5] }
+        ],
+        stops: [
+          { id: 1, name: '니시테츠 호텔 크룸 하카타 기온 (체크아웃·짐 보관)', lat: 33.591356, lng: 130.412139, area: '기온 · 구시다신사마에', note: '체크아웃 11:00 · 10:00 체크아웃·짐 보관 후 가볍게 출발' },
+          { id: 2, name: '기온 → 마크이즈 모모치 이동 (도진마치역)', lat: 33.5903, lng: 130.3706, area: '도진마치역', note: '택시 약 20분 또는 지하철 공항선 도진마치역 하차 후 도보 10분' },
+          { id: 3, name: '마크이즈 후쿠오카 모모치 (필수 몰 · 점심)', lat: 33.592234, lng: 130.364556, area: '모모치·지교하마', note: '영업 10:00~22:00 (점포별 상이) · 쇼핑 및 점심 · 도진마치역 도보 8분', route: '2F 아울렛 → 3F 식당가 점심 → B1F 마트\n2F UNITED ARROWS LTD. OUTLET·SHIPS OUTLET → 3F 식당가 점심 → B1F 마트' },
+          { id: 4, name: 'Dice&Dice · Factory market', lat: 33.585262, lng: 130.396522, area: '이마이즈미 2초메', note: '월요일 13:00~18:00 · DXD 빌딩 1~2F (Factory market 같은 건물, 이마이즈미 2-1-43) · graphpaper·YAECA·GOLDWIN' },
+          { id: 5, name: '이마이즈미 마무리 쇼핑 (PRINCE of the FRUIT 파르페)', lat: 33.57896, lng: 130.395009, area: '야쿠인·이마이즈미', note: 'PRINCE of the FRUIT 파르페 (야쿠인 4-18-17 · 월 11:00~16:30) · 쓰리 비 앤드 · F.I.L. · Artwork Fukuoka · 15:00 호텔로 돌아와 짐 찾기(택시 15분) → 16:00 공항 이동' },
+          { id: 6, name: '후쿠오카 공항 이동 → 18:55 출발 (7C1408)', lat: 33.5844, lng: 130.4442, area: '국제선 터미널', note: '제주항공 7C1408 · 18:55 출발 → 20:30 인천 T1 · 기온에서 택시 15~20분 · 17:00 전후 도착 목표' }
+        ]
+      }
+    };
+
+    const DAY_ORDER = ['d1', 'd2', 'd3'];
+    const STORAGE_KEY = 'fukuoka_3day_visited_v1';
+
+    // 🚕 Taxi card metadata (Japanese name/address for the driver) + travel mode per stop
+    const HOTEL_TAXI = {
+      jp: '西鉄ホテル クルーム 博多祇園',
+      addr: '〒812-0038 福岡県福岡市博多区祇園町6-30',
+      kana: '니시테쓰 호테루 쿠루무 하카타기온',
+      ko: '니시테츠 호텔 크룸 하카타 기온',
+      lat: 33.591356,
+      lng: 130.412139
+    };
+    const TAXI = {
+      'd1-1': { jp: '福岡空港 国際線ターミナル', addr: '〒812-0003 福岡県福岡市博多区大字下臼井778-1', kana: '후쿠오카코쿠사이센 타미나루', mode: 'transit' },
+      'd1-2': { ...HOTEL_TAXI, mode: 'transit' },
+      'd1-3': { jp: '大地のうどん 博多駅ちかてん', addr: '〒812-0011 福岡県福岡市博多区博多駅前2-1-1 朝日ビル B2F', kana: '다이치노우동 하카타에키치카텐', mode: 'walking' },
+      'd1-4': { jp: 'アミュプラザ博多', addr: '〒812-0012 福岡県福岡市博多区博多駅中央街1-1', kana: '아뮤푸라자 하카타', mode: 'walking' },
+      'd1-5': { jp: '博多駅', addr: '〒812-0012 福岡県福岡市博多区博多駅中央街1-1', kana: '하카타에키', mode: 'walking' },
+      'd1-6': { jp: 'キャナルシティ博多', addr: '〒812-0018 福岡県福岡市博多区住吉1-2', kana: '캬나루시티 하카타', mode: 'walking' },
+      'd1-7': { jp: '博多もつ鍋 徳永屋 総本店', addr: '〒812-0039 福岡県福岡市博多区冷泉町6-29', kana: '하카타 모츠나베 토쿠나가야 소혼텐', mode: 'walking' },
+      'd1-8': { jp: 'ドン・キホーテ 中洲店', addr: '〒810-0801 福岡県福岡市博多区中洲3-7-24', kana: '돈키호테 나카스텐', mode: 'walking' },
+      'd2-1': { jp: '福岡PARCO', addr: '〒810-0001 福岡県福岡市中央区天神2-11-1', kana: '후쿠오카 파루코', mode: 'walking' },
+      'd2-2': { jp: 'HIGHTIMES VINTAGE', addr: '〒810-0041 福岡県福岡市中央区大名1-15-7 ネオハイツ大名1F B', kana: '하이트타임즈 빈티지', mode: 'walking' },
+      'd2-3': { jp: '天神・大名エリア', addr: '〒810-0041 福岡県福岡市中央区大名', kana: '텐진·다이묘 에리아', mode: 'walking' },
+      'd2-4': { jp: 'ソラリアプラザ', addr: '〒810-0001 福岡県福岡市中央区天神2-2-43', kana: '소라리아 프라자', mode: 'walking' },
+      'd2-5': { jp: 'Goldwin Fukuoka', addr: '〒810-0001 福岡県福岡市中央区天神1-10-10 天神ビジネスセンターⅡ 1F', kana: '고루도윈 후쿠오카', mode: 'walking' },
+      'd2-6': { jp: 'MARGARET HOWELL SHOP & CAFE 天神', addr: '〒810-0021 福岡県福岡市中央区今泉1-18-25 季離宮A棟1F', kana: '마거릿 하우엘 텐진', mode: 'walking' },
+      'd2-7': { jp: 'エルブレス 福岡天神店', addr: '〒810-0004 福岡県福岡市中央区渡辺通4-9-25', kana: '에루부레스 후쿠오카텐진텐', mode: 'walking' },
+      'd2-8': { jp: 'VIORO', addr: '〒810-0001 福岡県福岡市中央区天神2-10-3', kana: '비오로', mode: 'walking' },
+      'd2-9': { jp: '天神・中洲エリア', addr: '〒810-0801 福岡県福岡市博多区中洲', kana: '텐진·나카스 에리아', mode: 'walking' },
+      'd3-1': { ...HOTEL_TAXI, mode: 'walking' },
+      'd3-2': { jp: '地下鉄 唐人町駅', addr: '〒810-0063 福岡県福岡市中央区唐人町1丁目', kana: '토진마치에키', mode: 'transit' },
+      'd3-3': { jp: 'MARK IS 福岡ももち', addr: '〒810-8639 福岡県福岡市中央区地行浜2-2-1', kana: '마크이즈 후쿠오카 모모치', mode: 'walking' },
+      'd3-4': { jp: 'Dice&Dice', addr: '〒810-0021 福岡県福岡市中央区今泉2-1-43 DXDビル 1F·2F', kana: '다이스앤다이스', mode: 'transit' },
+      'd3-5': { jp: 'PRINCE of the FRUIT', addr: '〒810-0022 福岡県福岡市中央区薬院4-18-17 レイナビル 1F', kana: '프린스 오브 더 후루츠', mode: 'walking' },
+      'd3-6': { jp: '福岡空港 国際線ターミナル', addr: '〒812-0003 福岡県福岡市博多区大字下臼井778-1', kana: '후쿠오카코쿠사이센 타미나루', mode: 'transit' }
+    };
+
+    function getStopTaxi(dayId, stopId) {
+      return TAXI[`${dayId}-${stopId}`] || null;
+    }
+
+    function getTravelMode(dayId, stopId) {
+      const meta = getStopTaxi(dayId, stopId);
+      return meta && meta.mode === 'transit' ? 'transit' : 'walking';
+    }
+
+    function getDirLabel(dayId, stopId) {
+      return getTravelMode(dayId, stopId) === 'transit' ? '🚇 대중교통 길찾기 ↗' : '🚶 도보 길찾기 ↗';
+    }
+
+    let state = {
+      activeTab: 'd1', // 'd1' | 'd2' | 'd3' | 'all'
+      visited: loadVisited(), // { d1: {1: true}, d2: {}, d3: {} }
+      selectedKey: 'd1-1',
+      activeZoomKey: 'all',
+      basemap: 'light',
+      gpsActive: false,
+      gpsLatLng: null,
+      gpsAccuracy: null,
+      watchId: null,
+      hasCenteredOnGps: false
+    };
+
+    function loadVisited() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return { d1: {}, d2: {}, d3: {} };
+        const parsed = JSON.parse(raw) || {};
+        return { d1: parsed.d1 || {}, d2: parsed.d2 || {}, d3: parsed.d3 || {} };
+      } catch (e) {
+        return { d1: {}, d2: {}, d3: {} };
+      }
+    }
+
+    function saveVisited() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.visited));
+      } catch (e) {}
+    }
+
+    function haversineMeters(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const toRad = (d) => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function formatDist(meters) {
+      if (meters < 1000) return `${Math.round(meters)} m`;
+      return `${(meters / 1000).toFixed(1)} km`;
+    }
+
+    function computeBearingDeg(lat1, lng1, lat2, lng2) {
+      const toRad = (d) => d * Math.PI / 180;
+      const toDeg = (r) => r * 180 / Math.PI;
+      const dLng = toRad(lng2 - lng1);
+      const y = Math.sin(dLng) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+        Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLng);
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    function getGoogleDirUrl(stop, dayId) {
+      const mode = dayId ? getTravelMode(dayId, stop.id) : 'walking';
+      let url = `https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lng}&travelmode=${mode}`;
+      if (state.gpsLatLng) {
+        url += `&origin=${state.gpsLatLng[0]},${state.gpsLatLng[1]}`;
+      }
+      return url;
+    }
+
+    function getHotelDirUrl() {
+      let url = `https://www.google.com/maps/dir/?api=1&destination=${HOTEL_TAXI.lat},${HOTEL_TAXI.lng}&travelmode=walking`;
+      if (state.gpsLatLng) {
+        url += `&origin=${state.gpsLatLng[0]},${state.gpsLatLng[1]}`;
+      }
+      return url;
+    }
+
+    function getGoogleMultiStopUrl(dayId) {
+      const day = DAYS[dayId];
+      if (!day || !day.stops.length) return '#';
+      const first = day.stops[0];
+      const last = day.stops[day.stops.length - 1];
+      const middle = day.stops.slice(1, -1).map((s) => `${s.lat},${s.lng}`).join('%7C');
+      let url = `https://www.google.com/maps/dir/?api=1&origin=${first.lat},${first.lng}&destination=${last.lat},${last.lng}&travelmode=walking`;
+      if (middle) url += `&waypoints=${middle}`;
+      return url;
+    }
+
+    function getNextStop(dayId) {
+      const day = DAYS[dayId];
+      if (!day) return null;
+      return day.stops.find((s) => !state.visited[dayId][s.id]) || null;
+    }
+
+    function showToast(msg, duration = 2800) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('opacity-0', 'translate-y-2');
+      el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => {
+        el.classList.remove('opacity-100', 'translate-y-0');
+        el.classList.add('opacity-0', 'translate-y-2');
+      }, duration);
+    }
+
+    // Leaflet Map Setup (Keyless ArcGIS MapServer Tiles)
+    const map = L.map('map', {
+      zoomControl: false,
+      attributionControl: true
+    });
+    L.control.zoom({ position: 'topright' }).addTo(map);
+
+    const lightBaseLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19, attribution: 'Tiles &copy; Esri' }
+    );
+    const lightRefLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19, opacity: 0.85 }
+    );
+    const streetLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19, attribution: 'Tiles &copy; Esri' }
+    );
+
+    const lightGroup = L.layerGroup([lightBaseLayer, lightRefLayer]).addTo(map);
+    const routeLayer = L.layerGroup().addTo(map);
+    const markerLayer = L.layerGroup().addTo(map);
+    const gpsLayer = L.layerGroup().addTo(map);
+    const markersByKey = {};
+
+    let gpsMarker = null;
+    let gpsCircle = null;
+
+    function getActiveDayIds() {
+      return state.activeTab === 'all' ? DAY_ORDER : [state.activeTab];
+    }
+
+    function renderDayTabs() {
+      const container = document.getElementById('dayTabs');
+      const items = [
+        ...DAY_ORDER.map((id) => ({
+          id,
+          label: DAYS[id].tabLabel,
+          color: DAYS[id].color,
+          count: `${DAYS[id].stops.filter((s) => state.visited[id][s.id]).length}/${DAYS[id].stops.length}`
+        })),
+        { id: 'all', label: '전체 3일', color: '#0f172a', count: '' }
+      ];
+
+      container.innerHTML = items.map((item) => {
+        const active = state.activeTab === item.id;
+        return `
+          <button type="button" data-tab="${item.id}" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition active:scale-95 ${
+            active
+              ? 'text-white shadow-sm'
+              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+          }" style="${active ? `background:${item.color}; border-color:${item.color};` : ''}">
+            <span class="w-2 h-2 rounded-full" style="background:${active ? '#ffffff' : item.color};"></span>
+            <span>${item.label}</span>
+            ${item.count ? `<span class="text-[10px] font-semibold opacity-85">${item.count}</span>` : ''}
+          </button>
+        `;
+      }).join('');
+
+      container.querySelectorAll('[data-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextTab = btn.getAttribute('data-tab');
+          state.activeTab = nextTab;
+          state.activeZoomKey = 'all';
+          if (nextTab !== 'all') {
+            const nxt = getNextStop(nextTab);
+            state.selectedKey = nxt ? `${nextTab}-${nxt.id}` : `${nextTab}-1`;
+          }
+          renderAll();
+          fitCurrentView('all');
+        });
+      });
+    }
+
+    function renderHeaderAndBanner() {
+      const badge = document.getElementById('headerBadge');
+      const title = document.getElementById('headerTitle');
+      const dateBadge = document.getElementById('headerDateBadge');
+      const sub = document.getElementById('headerSub');
+      const banner = document.getElementById('nextStopBanner');
+      const nextBadge = document.getElementById('nextBadge');
+      const liveDist = document.getElementById('liveDistanceBadge');
+      const nextTitle = document.getElementById('nextStopTitle');
+      const focusBtn = document.getElementById('focusNextBtn');
+      const progBar = document.getElementById('progressBar');
+      const legendDot = document.getElementById('legendActiveDot');
+      const resetBtn = document.getElementById('resetBtn');
+
+      if (state.activeTab === 'all') {
+        const totalStops = DAY_ORDER.reduce((acc, id) => acc + DAYS[id].stops.length, 0);
+        const doneStops = DAY_ORDER.reduce((acc, id) => acc + DAYS[id].stops.filter((s) => state.visited[id][s.id]).length, 0);
+        badge.textContent = '3D';
+        badge.style.background = '#0f172a';
+        title.textContent = '후쿠오카 2박 3일 전체 동선';
+        dateBadge.textContent = '12/26~28';
+        dateBadge.style.cssText = 'background:#f1f5f9; color:#334155; border-color:#cbd5e1;';
+        sub.textContent = `1일차 빨강 · 2일차 남색 · 3일차 초록 · 전체 ${doneStops}/${totalStops} 완료`;
+        banner.style.cssText = 'background:#f8fafc; border-color:#e2e8f0;';
+        nextBadge.style.background = '#0f172a';
+        nextBadge.textContent = '전체 요약';
+        liveDist.style.color = '#475569';
+        liveDist.textContent = state.gpsLatLng ? '실시간 내 위치 표시 중' : '날짜 탭을 누르면 순서대로 안내';
+        nextTitle.textContent = '총 23개 스팟 (빨강→남색→초록)';
+        focusBtn.disabled = true;
+        focusBtn.classList.add('opacity-40');
+        focusBtn.style.cssText = 'color:#334155; border-color:#cbd5e1;';
+        progBar.style.background = '#0f172a';
+        progBar.style.width = `${(doneStops / totalStops) * 100}%`;
+        legendDot.style.background = '#0f172a';
+        resetBtn.title = '전체 방문 체크 초기화';
+        const msAll = document.getElementById('multiStopBtn');
+        if (msAll) msAll.classList.add('hidden');
+      } else {
+        const day = DAYS[state.activeTab];
+        const doneCount = day.stops.filter((s) => state.visited[day.id][s.id]).length;
+        const nextStop = getNextStop(day.id);
+
+        badge.textContent = day.badge;
+        badge.style.background = day.color;
+        title.textContent = day.title;
+        dateBadge.textContent = day.date;
+        dateBadge.style.cssText = `background:${day.softBg}; color:${day.textDark}; border-color:${day.softBorder};`;
+        sub.textContent = `${day.subtitle} · ${doneCount}/${day.stops.length} 완료`;
+        banner.style.cssText = `background:${day.softBg}; border-color:${day.softBorder};`;
+        nextBadge.style.background = day.color;
+        nextBadge.textContent = '다음 목적지';
+        liveDist.style.color = day.textDark;
+        focusBtn.style.cssText = `color:${day.textDark}; border-color:${day.softBorder};`;
+        progBar.style.background = day.color;
+        progBar.style.width = `${(doneCount / day.stops.length) * 100}%`;
+        legendDot.style.background = day.color;
+        resetBtn.title = `${day.date} 방문 체크 초기화`;
+        const msDay = document.getElementById('multiStopBtn');
+        if (msDay) {
+          msDay.classList.remove('hidden');
+          msDay.href = getGoogleMultiStopUrl(day.id);
+          msDay.style.background = day.color;
+          msDay.textContent = `${day.badge} 구글맵 전체 경로 ↗`;
+        }
+
+        if (nextStop) {
+          nextTitle.textContent = `${nextStop.id}. ${nextStop.name}`;
+          focusBtn.disabled = false;
+          focusBtn.classList.remove('opacity-40');
+          if (state.gpsLatLng) {
+            const d = haversineMeters(state.gpsLatLng[0], state.gpsLatLng[1], nextStop.lat, nextStop.lng);
+            liveDist.textContent = `내 위치에서 직선 약 ${formatDist(d)}`;
+          } else {
+            liveDist.textContent = 'GPS 켜면 실시간 거리 표시';
+          }
+        } else {
+          nextTitle.textContent = `${day.date} 모든 코스 방문 완료!`;
+          liveDist.textContent = '수고하셨습니다';
+          focusBtn.disabled = true;
+          focusBtn.classList.add('opacity-40');
+        }
+      }
+    }
+
+    function renderZoomChips() {
+      const container = document.getElementById('zoomChips');
+      if (state.activeTab === 'all') {
+        container.innerHTML = `
+          <button data-zoom="all" type="button" class="px-2.5 py-1.5 rounded-full text-xs font-bold shadow-md border bg-slate-900 text-white border-slate-900">
+            전체 3일 (빨강·남색·초록)
+          </button>
+        `;
+        container.querySelector('[data-zoom="all"]').addEventListener('click', () => fitCurrentView('all'));
+        return;
+      }
+
+      const day = DAYS[state.activeTab];
+      container.innerHTML = day.zoomChips.map((chip) => {
+        const active = state.activeZoomKey === chip.key;
+        return `
+          <button data-zoom="${chip.key}" type="button" class="px-2.5 py-1.5 rounded-full text-xs font-bold shadow-md border transition active:scale-95 ${
+            active ? 'text-white' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+          }" style="${active ? `background:${day.color}; border-color:${day.color};` : ''}">
+            ${chip.label}
+          </button>
+        `;
+      }).join('');
+
+      container.querySelectorAll('[data-zoom]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-zoom');
+          state.activeZoomKey = key;
+          renderZoomChips();
+          fitCurrentView(key);
+        });
+      });
+    }
+
+    function renderMapOverlays() {
+      routeLayer.clearLayers();
+      markerLayer.clearLayers();
+      Object.keys(markersByKey).forEach((k) => delete markersByKey[k]);
+
+      const activeDays = getActiveDayIds();
+      const isOverview = state.activeTab === 'all';
+
+      activeDays.forEach((dayId) => {
+        const day = DAYS[dayId];
+        const nextStop = getNextStop(dayId);
+
+        // Route lines + arrows
+        for (let i = 0; i < day.stops.length - 1; i++) {
+          const a = day.stops[i];
+          const b = day.stops[i + 1];
+          const bothDone = Boolean(state.visited[dayId][a.id] && state.visited[dayId][b.id]);
+          const latlngs = [[a.lat, a.lng], [b.lat, b.lng]];
+
+          if (bothDone) {
+            L.polyline(latlngs, {
+              color: '#94a3b8',
+              weight: isOverview ? 2.5 : 3.5,
+              opacity: 0.7,
+              dashArray: '6 8',
+              lineCap: 'round'
+            }).addTo(routeLayer);
+          } else {
+            L.polyline(latlngs, {
+              color: '#ffffff',
+              weight: isOverview ? 6.5 : 9,
+              opacity: 0.9,
+              lineCap: 'round'
+            }).addTo(routeLayer);
+            L.polyline(latlngs, {
+              color: day.color,
+              weight: isOverview ? 3.5 : 4.5,
+              opacity: isOverview ? 0.85 : 0.96,
+              lineCap: 'round'
+            }).addTo(routeLayer);
+
+            const dist = haversineMeters(a.lat, a.lng, b.lat, b.lng);
+            if (!isOverview && dist > 140) {
+              const midLat = (a.lat + b.lat) / 2;
+              const midLng = (a.lng + b.lng) / 2;
+              const bearing = computeBearingDeg(a.lat, a.lng, b.lat, b.lng);
+              L.marker([midLat, midLng], {
+                interactive: false,
+                icon: L.divIcon({
+                  className: '',
+                  iconSize: [18, 18],
+                  iconAnchor: [9, 9],
+                  html: `<div class="route-arrow" style="transform: rotate(${bearing}deg);">
+                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+                      <path d="M8 2L13 13L8 10.2L3 13L8 2Z" fill="${day.color}" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
+                    </svg>
+                  </div>`
+                })
+              }).addTo(routeLayer);
+            }
+          }
+        }
+
+        // Markers
+        const sortedStops = [...day.stops].sort((a, b) => {
+          const score = (s) => {
+            const k = `${dayId}-${s.id}`;
+            if (state.selectedKey === k) return 3;
+            if (!isOverview && nextStop && s.id === nextStop.id) return 2;
+            if (state.visited[dayId][s.id]) return 0;
+            return 1;
+          };
+          return score(a) - score(b);
+        });
+
+        sortedStops.forEach((stop) => {
+          const key = `${dayId}-${stop.id}`;
+          const isVisited = Boolean(state.visited[dayId][stop.id]);
+          const isNext = !isOverview && nextStop && nextStop.id === stop.id;
+          const isSelected = state.selectedKey === key;
+
+          const pinClasses = ['route-pin'];
+          if (isVisited) pinClasses.push('is-visited');
+          else if (isSelected) pinClasses.push('is-selected');
+          else if (isNext) pinClasses.push('is-next');
+
+          const pulseHtml = (!isVisited && isNext)
+            ? `<span class="next-pulse-ring" style="background:${day.color}66;"></span>`
+            : '';
+
+          const label = isVisited ? '✓' : (isOverview ? `${day.badge[1]}-${stop.id}` : stop.id);
+          const fontSize = isOverview ? '10px' : (isNext ? '14px' : '13px');
+          const sizeStyle = isOverview ? 'width:28px;height:28px;' : '';
+
+          const marker = L.marker([stop.lat, stop.lng], {
+            icon: L.divIcon({
+              className: '',
+              iconSize: [38, 38],
+              iconAnchor: [19, 19],
+              popupAnchor: [0, -17],
+              html: `<div class="route-pin-wrap">${pulseHtml}<div class="${pinClasses.join(' ')}" style="background:${isVisited ? '#64748b' : day.color}; font-size:${fontSize}; ${sizeStyle}">${label}</div></div>`
+            }),
+            zIndexOffset: isSelected ? 900 : isNext ? 600 : isVisited ? 100 : 300
+          }).addTo(markerLayer);
+
+          const distFromGps = state.gpsLatLng
+            ? ` · 현위치 ${formatDist(haversineMeters(state.gpsLatLng[0], state.gpsLatLng[1], stop.lat, stop.lng))}`
+            : '';
+
+          const popupHtml = `
+            <div>
+              <div class="flex items-center gap-1.5 mb-1">
+                <span class="inline-flex items-center justify-center px-1.5 h-5 rounded-full text-[11px] font-extrabold text-white" style="background:${isVisited ? '#64748b' : day.color}">${day.badge} · ${stop.id}</span>
+                <span class="text-[11px] font-semibold text-slate-500">${stop.area}${distFromGps}</span>
+              </div>
+              <div class="text-sm font-bold text-slate-900 leading-snug mb-1">${stop.name}</div>
+              <div class="text-[11px] text-slate-600 mb-1 leading-snug">${stop.note}</div>
+              ${stop.route ? `<div class="route-box">${stop.route}</div>` : ''}
+              ${stop.coupon ? `<div style="margin-top:8px;"><a class="coupon-link" href="${stop.coupon.url}" target="_blank" rel="noopener noreferrer">${stop.coupon.label}</a></div>` : ''}
+              <div class="flex items-center gap-1.5 mt-2">
+                <button type="button" onclick="window.__toggleVisited('${dayId}', ${stop.id})" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold border transition" style="${isVisited ? 'background:#f1f5f9;color:#334155;border-color:#cbd5e1;' : `background:${day.softBg};color:${day.textDark};border-color:${day.softBorder};`}">
+                  ${isVisited ? '완료 취소' : '방문 완료'}
+                </button>
+                <a href="${getGoogleDirUrl(stop, dayId)}" target="_blank" rel="noopener noreferrer" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold text-center bg-slate-900 text-white hover:bg-slate-800 transition">
+                  ${getDirLabel(dayId, stop.id)}
+                </a>
+              </div>
+              <button type="button" onclick="window.__openTaxiCard('${dayId}', ${stop.id})" class="w-full mt-1.5 py-1.5 px-2 rounded-lg text-[11px] font-extrabold border-2 border-slate-900 bg-white text-slate-900 hover:bg-slate-50 transition">
+                🚕 택시 카드
+              </button>
+            </div>
+          `;
+          marker.bindPopup(popupHtml);
+          marker.on('click', () => {
+            state.selectedKey = key;
+            renderStopsList();
+          });
+          markersByKey[key] = marker;
+        });
+      });
+    }
+
+    function renderStopsList() {
+      const container = document.getElementById('stopsList');
+      const totalDistEl = document.getElementById('totalDistText');
+
+      if (state.activeTab === 'all') {
+        let grandTotal = 0;
+        container.innerHTML = DAY_ORDER.map((dayId) => {
+          const day = DAYS[dayId];
+          let dSum = 0;
+          for (let i = 0; i < day.stops.length - 1; i++) {
+            dSum += haversineMeters(day.stops[i].lat, day.stops[i].lng, day.stops[i + 1].lat, day.stops[i + 1].lng);
+          }
+          grandTotal += dSum;
+          const done = day.stops.filter((s) => state.visited[dayId][s.id]).length;
+          return `
+            <div class="rounded-xl border border-slate-200 bg-white p-3 cursor-pointer hover:border-slate-300 transition" data-open-day="${dayId}">
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold text-white" style="background:${day.color}">${day.badge}</span>
+                  <span class="text-sm font-bold text-slate-900">${day.tabLabel}</span>
+                </div>
+                <span class="text-[11px] font-semibold text-slate-500">${done}/${day.stops.length} · ${formatDist(dSum)}</span>
+              </div>
+              <p class="text-[11px] text-slate-500 leading-relaxed mb-2">${day.stops.map((s) => `${s.id}.${s.name.split(' (')[0]}`).join(' → ')}</p>
+              <a href="${getGoogleMultiStopUrl(dayId)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-white hover:opacity-90 transition" style="background:${day.color}">
+                구글맵 1→${day.stops.length}번 경로 열기 ↗
+              </a>
+            </div>
+          `;
+        }).join('');
+        totalDistEl.textContent = formatDist(grandTotal);
+
+        container.querySelectorAll('[data-open-day]').forEach((card) => {
+          card.addEventListener('click', () => {
+            const id = card.getAttribute('data-open-day');
+            state.activeTab = id;
+            state.activeZoomKey = 'all';
+            const nxt = getNextStop(id);
+            state.selectedKey = nxt ? `${id}-${nxt.id}` : `${id}-1`;
+            renderAll();
+            fitCurrentView('all');
+          });
+        });
+        return;
+      }
+
+      const day = DAYS[state.activeTab];
+      const nextStop = getNextStop(day.id);
+      let totalMeters = 0;
+      for (let i = 0; i < day.stops.length - 1; i++) {
+        totalMeters += haversineMeters(day.stops[i].lat, day.stops[i].lng, day.stops[i + 1].lat, day.stops[i + 1].lng);
+      }
+      totalDistEl.textContent = formatDist(totalMeters);
+
+      container.innerHTML = day.stops.map((stop, idx) => {
+        const key = `${day.id}-${stop.id}`;
+        const isVisited = Boolean(state.visited[day.id][stop.id]);
+        const isNext = nextStop && nextStop.id === stop.id;
+        const isSelected = state.selectedKey === key;
+        const prevDist = idx > 0
+          ? formatDist(haversineMeters(day.stops[idx - 1].lat, day.stops[idx - 1].lng, stop.lat, stop.lng))
+          : null;
+        const gpsDist = state.gpsLatLng
+          ? formatDist(haversineMeters(state.gpsLatLng[0], state.gpsLatLng[1], stop.lat, stop.lng))
+          : null;
+
+        return `
+          <div class="group rounded-xl border p-2.5 transition cursor-pointer ${
+            isSelected
+              ? 'shadow-sm'
+              : isVisited
+                ? 'bg-white/70 border-slate-200 opacity-70'
+                : 'bg-white border-slate-200 hover:border-slate-300'
+          }" style="${isSelected ? `background:${day.softBg}; border-color:${day.softBorder};` : ''}" data-stop-id="${stop.id}">
+            <div class="flex items-start gap-2.5">
+              <button type="button" class="toggle-visit shrink-0 mt-0.5 w-7 h-7 rounded-full flex items-center justify-center font-extrabold text-xs border-2 text-white transition" style="background:${isVisited ? '#64748b' : day.color}; border-color:${isVisited ? '#64748b' : (isNext ? day.softBorder : day.color)};" data-visit-id="${stop.id}" title="${isVisited ? '방문 완료 취소' : '방문 완료 체크'}">
+                ${isVisited ? '✓' : stop.id}
+              </button>
+
+              <div class="flex-1 min-w-0">
+                <span class="text-xs sm:text-[13px] font-bold leading-snug ${isVisited ? 'line-through text-slate-500' : 'text-slate-900'}">${stop.name}</span>
+                <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">${stop.note}</p>
+                ${stop.route ? `<div class="route-box">${stop.route}</div>` : ''}
+                ${stop.coupon ? `<div style="margin-top:6px;"><a class="coupon-link" href="${stop.coupon.url}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${stop.coupon.label}</a></div>` : ''}
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-[10px]">
+                  <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">${stop.area}</span>
+                  ${prevDist ? `<span class="text-slate-400">이전→ ${prevDist}</span>` : ''}
+                  ${gpsDist ? `<span class="text-blue-600 font-semibold">현위치 ${gpsDist}</span>` : ''}
+                </div>
+                <div class="flex items-center gap-1.5 mt-1.5">
+                  <button type="button" class="taxi-btn flex-1 inline-flex items-center justify-center min-h-[34px] px-2 rounded-lg text-[11px] font-extrabold border-2 border-slate-900 bg-white text-slate-900 hover:bg-slate-50 transition active:scale-95" data-taxi-day="${day.id}" data-taxi-stop="${stop.id}">
+                    🚕 택시 카드
+                  </button>
+                  <a href="${getGoogleDirUrl(stop, day.id)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="flex-1 inline-flex items-center justify-center min-h-[34px] px-2 rounded-lg text-[11px] font-bold border transition active:scale-95" style="color:${day.textDark}; border-color:${day.softBorder}; background:#ffffff;">
+                    ${getDirLabel(day.id, stop.id)}
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      container.querySelectorAll('[data-stop-id]').forEach((card) => {
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('.toggle-visit') || e.target.closest('.taxi-btn') || e.target.closest('a')) return;
+          focusStop(day.id, Number(card.getAttribute('data-stop-id')));
+        });
+      });
+
+      container.querySelectorAll('.toggle-visit').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleVisited(day.id, Number(btn.getAttribute('data-visit-id')));
+        });
+      });
+
+      container.querySelectorAll('.taxi-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openTaxiCard(btn.getAttribute('data-taxi-day'), Number(btn.getAttribute('data-taxi-stop')));
+        });
+      });
+    }
+
+    function renderAll() {
+      renderDayTabs();
+      renderHeaderAndBanner();
+      renderZoomChips();
+      renderMapOverlays();
+      renderStopsList();
+    }
+
+    function focusStop(dayId, stopId) {
+      const day = DAYS[dayId];
+      const stop = day && day.stops.find((s) => s.id === stopId);
+      if (!stop) return;
+      state.selectedKey = `${dayId}-${stopId}`;
+      renderMapOverlays();
+      renderStopsList();
+      map.flyTo([stop.lat, stop.lng], Math.max(map.getZoom(), 15), { duration: 0.5 });
+      setTimeout(() => {
+        const m = markersByKey[state.selectedKey];
+        if (m) m.openPopup();
+      }, 260);
+    }
+
+    function toggleVisited(dayId, stopId) {
+      if (state.visited[dayId][stopId]) delete state.visited[dayId][stopId];
+      else state.visited[dayId][stopId] = true;
+      saveVisited();
+      renderAll();
+    }
+    window.__toggleVisited = toggleVisited;
+
+    // 🚕 Taxi card modal + ℹ️ travel info modal
+    let currentTaxiPayload = null;
+
+    function openTaxiData(data) {
+      if (!data) return;
+      currentTaxiPayload = data;
+      document.getElementById('taxiJp').textContent = data.jp || '';
+      document.getElementById('taxiAddr').textContent = data.addr || '';
+      document.getElementById('taxiKo').textContent = data.ko ? `한국어: ${data.ko}` : '';
+      document.getElementById('taxiPron').textContent = data.kana ? `발음: ${data.kana}` : '';
+      const mapLink = document.getElementById('taxiMap');
+      if (typeof data.lat === 'number' && typeof data.lng === 'number') {
+        mapLink.href = `https://www.google.com/maps/search/?api=1&query=${data.lat},${data.lng}`;
+        mapLink.style.display = '';
+      } else {
+        mapLink.style.display = 'none';
+      }
+      const copyBtn = document.getElementById('taxiCopy');
+      copyBtn.textContent = '일본어 주소 복사';
+      document.getElementById('taxiHint').classList.remove('show');
+      document.getElementById('taxiModal').classList.add('open');
+    }
+
+    function openTaxiCard(dayId, stopId) {
+      const day = DAYS[dayId];
+      const stop = day && day.stops.find((s) => s.id === stopId);
+      const meta = getStopTaxi(dayId, stopId);
+      if (!stop || !meta) return;
+      openTaxiData({
+        jp: meta.jp,
+        addr: meta.addr,
+        kana: meta.kana,
+        ko: stop.name,
+        lat: typeof meta.lat === 'number' ? meta.lat : stop.lat,
+        lng: typeof meta.lng === 'number' ? meta.lng : stop.lng
+      });
+    }
+    window.__openTaxiCard = openTaxiCard;
+
+    function openHotelTaxiCard() {
+      openTaxiData({
+        jp: HOTEL_TAXI.jp,
+        addr: HOTEL_TAXI.addr,
+        kana: HOTEL_TAXI.kana,
+        ko: HOTEL_TAXI.ko,
+        lat: HOTEL_TAXI.lat,
+        lng: HOTEL_TAXI.lng
+      });
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('open');
+    }
+
+    function copyToClipboard(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    document.getElementById('taxiClose').addEventListener('click', () => closeModal('taxiModal'));
+    document.getElementById('taxiModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeModal('taxiModal');
+    });
+    document.getElementById('taxiCopy').addEventListener('click', () => {
+      if (!currentTaxiPayload) return;
+      const text = `${currentTaxiPayload.jp}\n${currentTaxiPayload.addr}\nここまでお願いします。`;
+      const ok = copyToClipboard(text);
+      const btn = document.getElementById('taxiCopy');
+      if (ok) {
+        btn.textContent = '복사됨 ✓';
+        showToast('일본어 주소를 복사했습니다.');
+        setTimeout(() => { btn.textContent = '일본어 주소 복사'; }, 2200);
+      } else {
+        // Clipboard blocked (e.g. iPhone): select the Japanese text so it can be long-pressed and copied
+        try {
+          const jpEl = document.getElementById('taxiJp');
+          const addrEl = document.getElementById('taxiAddr');
+          const range = document.createRange();
+          range.selectNodeContents(jpEl);
+          if (jpEl.lastChild && addrEl.lastChild) range.setEnd(addrEl.lastChild, addrEl.lastChild.length || addrEl.textContent.length);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        } catch (e) {}
+        document.getElementById('taxiHint').classList.add('show');
+        btn.textContent = '길게 눌러 복사';
+      }
+    });
+
+    document.getElementById('infoBtn').addEventListener('click', () => {
+      document.getElementById('infoModal').classList.add('open');
+    });
+    document.getElementById('infoClose').addEventListener('click', () => closeModal('infoModal'));
+    document.getElementById('infoModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeModal('infoModal');
+    });
+    document.getElementById('infoHotelTaxi').addEventListener('click', () => {
+      closeModal('infoModal');
+      openHotelTaxiCard();
+    });
+    document.getElementById('hotelBtn').addEventListener('click', openHotelTaxiCard);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeModal('taxiModal');
+        closeModal('infoModal');
+      }
+    });
+
+    function refreshHotelDirLinks() {
+      const el = document.getElementById('infoHotelDir');
+      if (el) el.href = getHotelDirUrl();
+    }
+
+    function fitCurrentView(zoomKey = 'all') {
+      let coords = [];
+      if (state.activeTab === 'all') {
+        DAY_ORDER.forEach((id) => DAYS[id].stops.forEach((s) => coords.push([s.lat, s.lng])));
+      } else {
+        const day = DAYS[state.activeTab];
+        const chip = day.zoomChips.find((c) => c.key === zoomKey);
+        const subset = (chip && chip.ids)
+          ? day.stops.filter((s) => chip.ids.includes(s.id))
+          : day.stops;
+        coords = subset.map((s) => [s.lat, s.lng]);
+      }
+      if (zoomKey === 'all' && state.gpsLatLng) coords.push(state.gpsLatLng);
+      if (!coords.length) return;
+      map.fitBounds(L.latLngBounds(coords), {
+        padding: [42, 42],
+        maxZoom: zoomKey === 'all' ? (state.activeTab === 'all' ? 13 : 15) : 16
+      });
+    }
+
+    function updateGpsMarker() {
+      if (!state.gpsLatLng) {
+        if (gpsMarker) { gpsLayer.removeLayer(gpsMarker); gpsMarker = null; }
+        if (gpsCircle) { gpsLayer.removeLayer(gpsCircle); gpsCircle = null; }
+        return;
+      }
+      const [lat, lng] = state.gpsLatLng;
+      const radius = Math.min(state.gpsAccuracy || 30, 500);
+
+      if (!gpsCircle) {
+        gpsCircle = L.circle([lat, lng], {
+          radius,
+          color: '#2563eb',
+          weight: 1,
+          fillColor: '#3b82f6',
+          fillOpacity: 0.14
+        }).addTo(gpsLayer);
+      } else {
+        gpsCircle.setLatLng([lat, lng]).setRadius(radius);
+      }
+
+      if (!gpsMarker) {
+        gpsMarker = L.marker([lat, lng], {
+          icon: L.divIcon({
+            className: '',
+            iconSize: [28, 28],
+            iconAnchor: [14, 14],
+            html: '<div class="gps-dot-wrap"><span class="gps-dot-pulse"></span><span class="gps-dot"></span></div>'
+          }),
+          zIndexOffset: 1000
+        }).addTo(gpsLayer).bindTooltip('내 실시간 위치', { direction: 'top', offset: [0, -10] });
+      } else {
+        gpsMarker.setLatLng([lat, lng]);
+      }
+    }
+
+    function startGps() {
+      if (!navigator.geolocation) {
+        showToast('이 브라우저에서는 위치 정보(GPS)를 지원하지 않습니다.');
+        return;
+      }
+      state.gpsActive = true;
+      state.hasCenteredOnGps = false;
+      updateGpsUi();
+      showToast('실시간 위치 확인 중...');
+
+      state.watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          state.gpsLatLng = [pos.coords.latitude, pos.coords.longitude];
+          state.gpsAccuracy = pos.coords.accuracy;
+          updateGpsMarker();
+          renderHeaderAndBanner();
+          renderStopsList();
+          renderMapOverlays();
+          refreshHotelDirLinks();
+          const accText = pos.coords.accuracy ? ` (±${Math.round(pos.coords.accuracy)}m)` : '';
+          document.getElementById('gpsStatusText').textContent = `실시간 위치 반영 중${accText}`;
+          if (!state.hasCenteredOnGps) {
+            state.hasCenteredOnGps = true;
+            const targetDay = state.activeTab === 'all' ? 'd1' : state.activeTab;
+            const nxt = getNextStop(targetDay);
+            if (nxt) {
+              map.fitBounds(L.latLngBounds([state.gpsLatLng, [nxt.lat, nxt.lng]]), { padding: [52, 52], maxZoom: 15 });
+            } else {
+              map.setView(state.gpsLatLng, 15);
+            }
+          }
+        },
+        (err) => {
+          stopGps();
+          if (err.code === 1) {
+            showToast('위치 권한이 차단되었습니다. 브라우저 설정에서 허용해 주세요.', 3800);
+          } else {
+            showToast('현재 위치를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.', 3500);
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 12000 }
+      );
+    }
+
+    function stopGps() {
+      if (state.watchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(state.watchId);
+      }
+      state.watchId = null;
+      state.gpsActive = false;
+      state.gpsLatLng = null;
+      state.gpsAccuracy = null;
+      updateGpsMarker();
+      updateGpsUi();
+      renderHeaderAndBanner();
+      renderStopsList();
+      renderMapOverlays();
+      refreshHotelDirLinks();
+    }
+
+    function updateGpsUi() {
+      const btn = document.getElementById('gpsToggleBtn');
+      const label = document.getElementById('gpsBtnLabel');
+      const pill = document.getElementById('gpsStatusPill');
+      const recenter = document.getElementById('recenterGpsBtn');
+
+      if (state.gpsActive) {
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition active:scale-95 bg-slate-900 text-white border-slate-900 hover:bg-slate-800 shadow-sm';
+        label.textContent = '위치 끄기';
+        pill.classList.remove('hidden');
+        recenter.classList.remove('hidden');
+      } else {
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition active:scale-95 bg-blue-600 text-white border-blue-600 hover:bg-blue-700 shadow-sm';
+        label.textContent = '내 위치';
+        pill.classList.add('hidden');
+        recenter.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('gpsToggleBtn').addEventListener('click', () => {
+      if (state.gpsActive) {
+        stopGps();
+        showToast('실시간 위치 추적을 종료했습니다.');
+      } else {
+        startGps();
+      }
+    });
+
+    document.getElementById('recenterGpsBtn').addEventListener('click', () => {
+      if (state.gpsLatLng) {
+        map.flyTo(state.gpsLatLng, Math.max(map.getZoom(), 15), { duration: 0.45 });
+      } else {
+        showToast('위치 수신 대기 중입니다...');
+      }
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      if (state.activeTab === 'all') {
+        state.visited = { d1: {}, d2: {}, d3: {} };
+        showToast('1~3일차 전체 방문 체크를 초기화했습니다.');
+      } else {
+        state.visited[state.activeTab] = {};
+        showToast(`${DAYS[state.activeTab].date} 방문 체크를 초기화했습니다.`);
+      }
+      saveVisited();
+      renderAll();
+      fitCurrentView('all');
+    });
+
+    document.getElementById('focusNextBtn').addEventListener('click', () => {
+      if (state.activeTab === 'all') return;
+      const nxt = getNextStop(state.activeTab);
+      if (nxt) focusStop(state.activeTab, nxt.id);
+    });
+
+    document.getElementById('layerToggleBtn').addEventListener('click', () => {
+      const label = document.getElementById('layerLabel');
+      if (state.basemap === 'light') {
+        map.removeLayer(lightGroup);
+        streetLayer.addTo(map);
+        state.basemap = 'street';
+        label.textContent = '경로 강조';
+      } else {
+        map.removeLayer(streetLayer);
+        lightGroup.addTo(map);
+        state.basemap = 'light';
+        label.textContent = '상세 도로';
+      }
+    });
+
+    // Init
+    lucide.createIcons();
+    refreshHotelDirLinks();
+    renderAll();
+    fitCurrentView('all');
+  </script>
+</body>
+</html>
