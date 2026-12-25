@@ -341,9 +341,74 @@
     .info-note li { margin-bottom: 4px; }
     .info-note .warn { color: #b91c1c; font-weight: 700; }
     .info-card button, .info-card a { touch-action: manipulation; }
+
+    /* Mobile map / list split controls */
+    @media (max-width: 767px) {
+      #mapPanel {
+        transition: height 0.2s ease, flex-basis 0.2s ease;
+        flex: 0 0 30%;
+        height: 30%;
+        min-height: 160px;
+      }
+      #stopPanel {
+        transition: height 0.2s ease, flex-basis 0.2s ease;
+        flex: 1 1 70%;
+        height: 70%;
+        min-height: 0;
+      }
+      #map {
+        height: 100% !important;
+        min-height: 0 !important;
+      }
+      body[data-map-mode="hidden"] #mapPanel {
+        flex: 0 0 0px !important;
+        height: 0px !important;
+        min-height: 0px !important;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      body[data-map-mode="hidden"] #stopPanel {
+        flex: 1 1 100% !important;
+        height: 100% !important;
+      }
+      body[data-map-mode="expanded"] #mapPanel {
+        flex: 0 0 58% !important;
+        height: 58% !important;
+        min-height: 240px !important;
+      }
+      body[data-map-mode="expanded"] #stopPanel {
+        flex: 1 1 42% !important;
+        height: 42% !important;
+      }
+      #zoomChips {
+        flex-wrap: nowrap !important;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        max-width: calc(100% - 56px) !important;
+        padding-bottom: 2px;
+      }
+      #zoomChips::-webkit-scrollbar { display: none; }
+      #zoomChips > button { flex: 0 0 auto; white-space: nowrap; }
+    }
+    .map-mode-btn {
+      flex: 1;
+      min-height: 30px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #475569;
+      background: transparent;
+      border: none;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .map-mode-btn.is-active {
+      background: #0f172a;
+      color: #ffffff;
+    }
   </style>
 </head>
-<body class="h-[100dvh] flex flex-col overflow-hidden bg-slate-50">
+<body class="h-[100dvh] flex flex-col overflow-hidden bg-slate-50" data-map-mode="compact">
 
   <!-- Top Header + Day Tabs -->
   <header class="shrink-0 bg-white border-b border-slate-200 z-20 shadow-sm safe-top">
@@ -386,7 +451,16 @@
   <div class="flex-1 flex flex-col-reverse md:flex-row min-h-0 overflow-hidden relative">
 
     <!-- Left / Bottom Stop Panel -->
-    <aside class="w-full md:w-[375px] lg:w-[405px] h-[44%] md:h-full bg-white border-t md:border-t-0 md:border-r border-slate-200 flex flex-col shrink-0 z-10 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] md:shadow-none">
+    <aside id="stopPanel" class="w-full md:w-[375px] lg:w-[405px] h-[70%] md:h-full bg-white border-t md:border-t-0 md:border-r border-slate-200 flex flex-col shrink-0 z-10 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] md:shadow-none">
+
+      <!-- Mobile Map Size Bar -->
+      <div class="md:hidden shrink-0 px-3 pt-1.5 pb-1.5 bg-white border-b border-slate-100 flex items-center gap-2">
+        <div class="flex-1 flex items-center gap-1 p-0.5 rounded-lg bg-slate-100" role="group" aria-label="지도 크기">
+          <button type="button" class="map-mode-btn" data-set-map-mode="hidden">목록만</button>
+          <button type="button" class="map-mode-btn is-active" data-set-map-mode="compact">지도 작게</button>
+          <button type="button" class="map-mode-btn" data-set-map-mode="expanded">지도 크게</button>
+        </div>
+      </div>
 
       <!-- Next Stop Banner -->
       <div id="nextStopBanner" class="px-3.5 py-2.5 border-b flex items-center justify-between gap-2 shrink-0">
@@ -432,8 +506,8 @@
     </aside>
 
     <!-- Map Container -->
-    <main class="relative flex-1 min-h-[260px] h-[56%] md:h-full">
-      <div id="map" style="height: 100%; min-height: 260px;"></div>
+    <main id="mapPanel" class="relative flex-1 min-h-[160px] h-[30%] md:h-full">
+      <div id="map" style="height: 100%; min-height: 0;"></div>
 
       <!-- Floating Top-Left Area Quick Zoom Chips -->
       <div id="zoomChips" class="absolute top-3 left-3 z-[400] flex flex-wrap gap-1.5 max-w-[calc(100%-64px)]"></div>
@@ -1565,6 +1639,25 @@
         state.basemap = 'light';
         label.textContent = '상세 도로';
       }
+    });
+
+    // Mobile map / list height toggle
+    function setMapMode(mode) {
+      document.body.setAttribute('data-map-mode', mode);
+      document.querySelectorAll('.map-mode-btn').forEach(btn => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-set-map-mode') === mode);
+      });
+      if (mode !== 'hidden') {
+        setTimeout(() => {
+          map.invalidateSize();
+          fitCurrentView('all');
+        }, 230);
+      }
+    }
+    document.querySelectorAll('.map-mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setMapMode(btn.getAttribute('data-set-map-mode'));
+      });
     });
 
     // Init
